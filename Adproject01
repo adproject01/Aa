@@ -1,0 +1,163 @@
+#include <Servo.h>
+
+// --- SERVO CONFIGURATION ---
+Servo servo1; 
+Servo servo2;
+Servo servo3;
+Servo servo4; 
+Servo servo5; 
+
+// --- LED CONFIGURATION ---
+const int LED1 = 2; 
+const int LED2 = 3;
+const int LED3 = 4;
+const int LED4 = 7;
+const int LED5 = 8;
+
+// --- BUTTON CONFIGURATION ---
+const int buttonRecord = 12; // Button to save position
+const int buttonPlay = 13;   // Button to play sequence
+const int buttonReset = A5;  // Button to clear memory & go Home
+
+int buttonRecordPresses = 0; 
+boolean buttonPlayPressed = false;
+
+// --- POTENTIOMETER CONFIGURATION ---
+const int pot1 = A0; 
+const int pot2 = A1; 
+const int pot3 = A2;
+const int pot4 = A3; 
+const int pot5 = A4; 
+
+// --- VARIABLES ---
+int pot1Val, pot2Val, pot3Val, pot4Val, pot5Val;
+int angle1, angle2, angle3, angle4, angle5;
+
+// --- STORAGE ARRAYS ---
+int servo1PosSaves[] = {90,90,90,90,90}; 
+int servo2PosSaves[] = {90,90,90,90,90};
+int servo3PosSaves[] = {90,90,90,90,90};
+int servo4PosSaves[] = {90,90,90,90,90}; 
+int servo5PosSaves[] = {90,90,90,90,90}; 
+
+void setup() {
+  servo1.attach(5); 
+  servo2.attach(6);
+  servo3.attach(9);
+  servo4.attach(10); 
+  servo5.attach(11); 
+  
+  pinMode(LED1, OUTPUT);
+  pinMode(LED2, OUTPUT);
+  pinMode(LED3, OUTPUT);
+  pinMode(LED4, OUTPUT);
+  pinMode(LED5, OUTPUT);
+  
+  pinMode(buttonRecord, INPUT);
+  pinMode(buttonPlay, INPUT);
+  pinMode(buttonReset, INPUT); // A5 as Digital Input
+
+  Serial.begin(9600);
+  Serial.println("System Ready. Pots: Move | D12: Record | D13: Play | A5: Reset (Home)");
+}
+
+void loop() {
+  // 1. READ POTENTIOMETERS
+  pot1Val = analogRead(pot1); angle1 = map(pot1Val, 0, 1023, 0, 180);
+  pot2Val = analogRead(pot2); angle2 = map(pot2Val, 0, 1023, 0, 180);
+  pot3Val = analogRead(pot3); angle3 = map(pot3Val, 0, 1023, 0, 180);
+  pot4Val = analogRead(pot4); angle4 = map(pot4Val, 0, 1023, 0, 180);
+  pot5Val = analogRead(pot5); angle5 = map(pot5Val, 0, 1023, 0, 180);
+  
+  // 2. CHECK RESET BUTTON (Priority check)
+  if(digitalRead(buttonReset) == HIGH) {
+    resetSystem(); 
+  }
+
+  // 3. MOVE SERVOS (Manual Control)
+  // Only move manually if we are NOT playing
+  if (!buttonPlayPressed) {
+    servo1.write(angle1);
+    servo2.write(angle2);
+    servo3.write(angle3);
+    servo4.write(angle4);
+    servo5.write(angle5);
+  }
+  
+  // 4. CHECK RECORD BUTTON
+  if(digitalRead(buttonRecord) == HIGH){ 
+    delay(200); 
+    buttonRecordPresses++;
+    
+    switch(buttonRecordPresses){
+      case 1: savePositions(0); digitalWrite(LED1, HIGH); break;
+      case 2: savePositions(1); digitalWrite(LED2, HIGH); break;
+      case 3: savePositions(2); digitalWrite(LED3, HIGH); break;
+      case 4: savePositions(3); digitalWrite(LED4, HIGH); break;
+      case 5: savePositions(4); digitalWrite(LED5, HIGH); break;
+    }
+    while(digitalRead(buttonRecord) == HIGH); // Wait for release
+  }
+
+  // 5. CHECK PLAY BUTTON
+  if(digitalRead(buttonPlay) == HIGH){ 
+    buttonPlayPressed = true;   
+    Serial.println("Playing Sequence...");
+  }
+  
+  // 6. PLAYBACK ROUTINE
+  if(buttonPlayPressed){ 
+    for(int i = 0; i < 5; i++){
+        // Check for Reset even during playback!
+        if(digitalRead(buttonReset) == HIGH) { resetSystem(); break; }
+
+        servo1.write(servo1PosSaves[i]);
+        servo2.write(servo2PosSaves[i]);
+        servo3.write(servo3PosSaves[i]);
+        servo4.write(servo4PosSaves[i]);
+        servo5.write(servo5PosSaves[i]);
+        delay(1050);
+      }
+  }
+  
+  delay(15); 
+}
+
+// --- HELPER FUNCTIONS ---
+
+void savePositions(int index) {
+  servo1PosSaves[index] = angle1;
+  servo2PosSaves[index] = angle2;
+  servo3PosSaves[index] = angle3;
+  servo4PosSaves[index] = angle4;
+  servo5PosSaves[index] = angle5;
+  Serial.print("Position Saved: "); Serial.println(index + 1);
+}
+
+// *** MODIFIED RESET FUNCTION ***
+void resetSystem() {
+  Serial.println("--- SYSTEM RESET & GOING HOME ---");
+  buttonPlayPressed = false;   // Stop playing
+  buttonRecordPresses = 0;     // Reset counter
+  
+  // Turn off all LEDs
+  digitalWrite(LED1, LOW);
+  digitalWrite(LED2, LOW);
+  digitalWrite(LED3, LOW);
+  digitalWrite(LED4, LOW);
+  digitalWrite(LED5, LOW);
+  
+  // FORCE ALL SERVOS TO 90 DEGREES (HOME)
+  servo1.write(90);
+  servo2.write(90);
+  servo3.write(90);
+  servo4.write(90);
+  servo5.write(90);
+  
+  // Important: Wait for them to get there so they don't snap back immediately
+  delay(1500); 
+  
+  // Note: After this delay, the loop() starts again. 
+  // If your Potentiometers are NOT at 90 degrees, the arm will snap to the potentiometer position immediately.
+  // To avoid this "snap", turn your potentiometers to center before pressing reset, OR we can add a "Wait for pots" logic if you want.
+}
